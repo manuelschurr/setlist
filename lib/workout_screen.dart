@@ -257,12 +257,45 @@ class _WorkoutScreenState extends State<WorkoutScreen> with WidgetsBindingObserv
       case _CardAction.edit:
         final edited = await editExercise(context, widget.store, slot.exercise);
         if (edited != null && mounted) _dispatch(UpdateExercise(edited));
+      case _CardAction.editNote:
+        await _editExerciseNote(slot.exercise);
+      case _CardAction.showNote:
+        await _showExerciseNote(slot.exercise);
       case _CardAction.superset:
         final picked = await _pickPartner(slot);
         if (picked != null && mounted) _dispatch(SupersetWith(slot.exercise.id, picked));
       case _CardAction.remove:
         _dispatch(RemoveExercise(slot.exercise.id));
     }
+  }
+
+  Future<void> _editExerciseNote(Exercise exercise) async {
+    final note = await askText(context, title: 'Exercise note', initial: exercise.note);
+    if (note == null || !mounted) return;
+    final edited = exercise.withNote(note);
+    try {
+      widget.store.updateExercise(edited);
+    } on StoreWriteFailed {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('The note could not be saved')));
+      return;
+    }
+    _dispatch(UpdateExercise(edited));
+  }
+
+  /// Read-only, because the edit field takes the focus and would raise the keyboard over the workout just to read the note.
+  Future<void> _showExerciseNote(Exercise exercise) async {
+    final edit = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(exercise.name),
+        content: SingleChildScrollView(child: Text(exercise.note)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Edit')),
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+        ],
+      ),
+    );
+    if (edit == true && mounted) await _editExerciseNote(exercise);
   }
 
   /// What "Superset with…" offers for [slot]: every exercise of the day outside [slot]'s own superset, or every other one when [slot] is plain.
@@ -466,7 +499,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> with WidgetsBindingObserv
   }
 }
 
-enum _CardAction { history, edit, superset, remove }
+enum _CardAction { history, edit, editNote, showNote, superset, remove }
 
 /// A superset's frame is drawn by three kinds of list row that meet edge to edge, so it reads as one shape while each part stays its own row for the drag: [_SupersetHeader] on top, the frame's sides around each of its cards, and [_SupersetFooter] below. The frame lines up with plain cards, and the cards inside are inset by [_frameSide].
 const _cardSide = 12.0;
@@ -580,6 +613,8 @@ class _SlotCard extends StatelessWidget {
     final labels = setLabels(slot.sets);
     final top = slot.topSet;
     final count = slot.sets.length == 1 ? '1 set' : '${slot.sets.length} sets';
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final note = slot.exercise.note;
     final header = InkWell(
       onTap: onToggle,
       child: Padding(
@@ -595,7 +630,22 @@ class _SlotCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(slot.exercise.name, style: theme.textTheme.titleMedium),
-                  if (collapsed) Text(top == null ? count : '$count · top ${top.describe(kind)}', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                  if (collapsed)
+                    Text(top == null ? count : '$count · top ${top.describe(kind)}', style: theme.textTheme.bodySmall?.copyWith(color: muted))
+                  else if (note.isNotEmpty)
+                    InkWell(
+                      onTap: () => onAction(_CardAction.showNote),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          children: [
+                            Icon(Icons.notes, size: 14, color: muted),
+                            const SizedBox(width: 4),
+                            Flexible(child: Text(note.replaceAll('\n', ' '), maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall?.copyWith(color: muted, fontStyle: FontStyle.italic))),
+                          ],
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -607,6 +657,7 @@ class _SlotCard extends StatelessWidget {
               itemBuilder: (_) => [
                 const PopupMenuItem(value: _CardAction.history, child: Text('History')),
                 const PopupMenuItem(value: _CardAction.edit, child: Text('Edit exercise')),
+                PopupMenuItem(value: _CardAction.editNote, child: Text(note.isEmpty ? 'Add note' : 'Edit note')),
                 if (canSuperset) const PopupMenuItem(value: _CardAction.superset, child: Text('Superset with…')),
                 const PopupMenuItem(value: _CardAction.remove, child: Text('Remove')),
               ],

@@ -239,6 +239,38 @@ void main() {
     await shot(tester, '11-heavy-barbell');
   }, skip: out == null);
 
+  testWidgets('render an exercise note', (tester) async {
+    await tester.runAsync(_loadFonts);
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.8125;
+    addTearDown(tester.view.reset);
+    final store = Store.inMemory();
+    addTearDown(store.close);
+    final squat = store.createExercise(name: 'Barbell Squat', kind: ExerciseKind.weightReps, equipment: const Barbell(20000));
+    store.updateExercise(squat.withNote('Low bar'));
+    final row = store.createExercise(name: 'Seated Cable Row', kind: ExerciseKind.weightReps);
+    store.updateExercise(row.withNote('Seat 4, chest pad on notch 2, narrow V handle. Pull to the belly button and pause a second.\nLast block: drop to 55 kg if the lower back rounds.'));
+    final curl = store.createExercise(name: 'Cable Curl', kind: ExerciseKind.weightReps);
+    SetEntry plan(num w, int r) => SetEntry(grams: (w * 1000).round(), reps: r);
+    store.saveDay(Workout(day: today, entries: [
+      Slot(squat, [kg(60, 5), kg(60, 5)]),
+      Slot(row, [kg(60, 10), plan(60, 10), plan(60, 10)]),
+      Slot(curl, [plan(15, 12), plan(15, 12)]),
+    ]));
+    await tester.pumpWidget(RepaintBoundary(
+      key: boundary,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: setlistTheme(Brightness.light),
+        home: WorkoutScreen(store: store, home: Home(day: today, alarm: _SilentAlarm(), restore: (_) {}, backup: DriveBackup(dbPath: '${Directory.systemTemp.path}/unlinked.sqlite', store: () => store)), day: today),
+      ),
+    ));
+    await shot(tester, '13-exercise-note');
+
+    await tester.tap(find.textContaining('Seat 4, chest pad'));
+    await shot(tester, '14-exercise-note-dialog');
+  }, skip: out == null);
+
   testWidgets('render the plates dialog', (tester) async {
     await tester.runAsync(_loadFonts);
     tester.view.physicalSize = const Size(1080, 2400);

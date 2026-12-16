@@ -419,7 +419,7 @@ final class Plates {
 
 /// An exercise as a day sees it. A [Slot] holds a copy; the exercise table in the store owns the original, and [UpdateExercise] refreshes the copy after an edit.
 final class Exercise {
-  const Exercise({required this.id, required this.name, required this.kind, required this._equipment, this.category, this.weightStepGrams = 2500, this.rest = const Duration(minutes: 2)});
+  const Exercise({required this.id, required this.name, required this.kind, required this._equipment, this.category, this.weightStepGrams = 2500, this.rest = const Duration(minutes: 2), this.note = ''});
 
   final ExerciseId id;
   final String name;
@@ -428,15 +428,18 @@ final class Exercise {
   final int weightStepGrams;
   final Duration rest;
   final Equipment _equipment;
+  final String note;
 
   /// [Equipment.none] for a kind without a weight, whatever was set.
   Equipment get equipment => kind.fields.contains(Field.weight) ? _equipment : Equipment.none;
 
-  @override
-  bool operator ==(Object other) => other is Exercise && other.id == id && other.name == name && other.kind == kind && other.category == category && other.weightStepGrams == weightStepGrams && other.rest == rest && other.equipment == equipment;
+  Exercise withNote(String note) => Exercise(id: id, name: name, kind: kind, equipment: _equipment, category: category, weightStepGrams: weightStepGrams, rest: rest, note: note);
 
   @override
-  int get hashCode => Object.hash(id, name, kind, category, weightStepGrams, rest, equipment);
+  bool operator ==(Object other) => other is Exercise && other.id == id && other.name == name && other.kind == kind && other.category == category && other.weightStepGrams == weightStepGrams && other.rest == rest && other.equipment == equipment && other.note == note;
+
+  @override
+  int get hashCode => Object.hash(id, name, kind, category, weightStepGrams, rest, equipment, note);
 }
 
 /// One item of a day's list: a plain exercise or a superset.

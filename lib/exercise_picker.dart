@@ -11,7 +11,7 @@ Future<Exercise?> pickExercise(BuildContext context, Store store, {Set<ExerciseI
   return Navigator.push<Exercise>(context, MaterialPageRoute(builder: (_) => _PickerScreen(store: store, inDay: inDay)));
 }
 
-/// Edits name, kind, category, increment, rest and equipment of [exercise] and saves them through [Store.updateExercise]. Returns the saved exercise, or null on Cancel. The caller dispatches [UpdateExercise] so the open day shows it.
+/// Edits name, kind, category, increment, rest and equipment of [exercise] and saves them through [Store.updateExercise], keeping its note. Returns the saved exercise, or null on Cancel. The caller dispatches [UpdateExercise] so the open day shows it.
 Future<Exercise?> editExercise(BuildContext context, Store store, Exercise exercise) {
   return showDialog<Exercise>(
     context: context,
@@ -20,7 +20,7 @@ Future<Exercise?> editExercise(BuildContext context, Store store, Exercise exerc
       action: 'Save',
       initial: (name: exercise.name, kind: exercise.kind, category: exercise.category, weightStepGrams: exercise.weightStepGrams, rest: exercise.rest, equipment: exercise.equipment),
       save: (d) {
-        final edited = Exercise(id: exercise.id, name: d.name, kind: d.kind, equipment: d.equipment, category: d.category, weightStepGrams: d.weightStepGrams, rest: d.rest);
+        final edited = Exercise(id: exercise.id, name: d.name, kind: d.kind, equipment: d.equipment, category: d.category, weightStepGrams: d.weightStepGrams, rest: d.rest, note: exercise.note);
         store.updateExercise(edited);
         return edited;
       },

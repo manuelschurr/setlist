@@ -221,6 +221,21 @@ void main() {
       expect(store.loadDay(d1).slots.single.exercise, curl);
     });
 
+    test('a note saved with an edit loads back in the catalog and in a day with every other field, and clearing it stores none', () {
+      final curl = store.createExercise(name: 'EZ-Bar Curl', kind: ExerciseKind.weightReps, category: 'Arms', weightStepGrams: 1000, rest: const Duration(seconds: 90), equipment: const Barbell(7500));
+      expect(curl.note, '');
+      store.saveDay(Workout(day: d1, entries: [Slot(curl, [done(27500, 10)])]));
+      store.updateExercise(curl.withNote('Inside grip.\nElbows still.'));
+      final noted = Exercise(id: curl.id, name: 'EZ-Bar Curl', kind: ExerciseKind.weightReps, equipment: const Barbell(7500), category: 'Arms', weightStepGrams: 1000, rest: const Duration(seconds: 90), note: 'Inside grip.\nElbows still.');
+      expect(store.exercises().singleWhere((e) => e.id == curl.id), noted);
+      expect(store.loadDay(d1).slots.single.exercise, noted);
+      expect(store.exercises().singleWhere((e) => e.id == squat.id).note, '');
+
+      store.updateExercise(noted.withNote(''));
+      expect(store.exercises().singleWhere((e) => e.id == curl.id), curl);
+      expect(store.loadDay(d1).slots.single.exercise.note, '');
+    });
+
     test('a kind without a weight stores no equipment, so switching back to a weight shows none', () {
       store.updateExercise(Exercise(id: squat.id, name: 'Squat', kind: ExerciseKind.reps, equipment: const Barbell(20000)));
       final raw = sqlite3.open(path);
@@ -291,6 +306,13 @@ void main() {
         store.importBatch(batch);
         expect(store.exercises().singleWhere((e) => e.id == squat.id).equipment, equipment);
       }
+    });
+
+    test('importing again keeps the note the lifter wrote on a linked exercise', () {
+      store.importBatch(batch);
+      store.updateExercise(squat.withNote('Low bar'));
+      store.importBatch(batch);
+      expect(store.exercises().singleWhere((e) => e.id == squat.id).note, 'Low bar');
     });
 
     test('never overwrites or resurrects a day the lifter saved in Setlist', () {
@@ -593,6 +615,50 @@ PRAGMA user_version = 5;
       addTearDown(copy.close);
       expect(copy.userVersion, 5);
       expect([for (final row in copy.select('SELECT weight_g FROM plate ORDER BY weight_g')) row['weight_g']], [500, 2500, 15000]);
+    });
+
+    test('a v6 file keeps every exercise with all its fields and no note, and the days that use them, keeps a v6 copy, and ends with the schema a new file has', () {
+      final v6 = '$path.v6';
+      sqlite3.open(v6)
+        ..execute(File('test/schema_v6.sql').readAsStringSync())
+        ..execute('''
+INSERT INTO exercise (id, name, kind, category, weight_step_g, rest_s, import_key, equipment, bar_g, handle_g) VALUES (3, 'Squat', 'weightReps', 'Legs', 2500, 120, 'fitnotes:7', 'barbell', 20000, NULL), (7, 'Hammer Curl', 'weightReps', 'Arms', 1000, 90, 'fitnotes:12', 'dumbbellPair', NULL, 2500);
+INSERT INTO workout (day, note) VALUES ('2026-11-09', 'legs');
+INSERT INTO workout_slot (day, exercise_id, position, joined) VALUES ('2026-11-09', 3, 0, 0), ('2026-11-09', 7, 1, 1);
+INSERT INTO workout_set (day, exercise_id, set_index, weight_g, reps, done) VALUES ('2026-11-09', 3, 0, 100000, 5, 1), ('2026-11-09', 7, 0, 14000, 10, 0);
+INSERT INTO plate (weight_g, pieces) VALUES (1250, 4), (2500, NULL);
+PRAGMA user_version = 6;
+''')
+        ..close();
+
+      final migrated = Store.open(v6);
+      addTearDown(migrated.close);
+      const squatV6 = Exercise(id: ExerciseId(3), name: 'Squat', kind: ExerciseKind.weightReps, equipment: Barbell(20000), category: 'Legs');
+      const curl = Exercise(id: ExerciseId(7), name: 'Hammer Curl', kind: ExerciseKind.weightReps, equipment: DumbbellPair(handleGrams: 2500), category: 'Arms', weightStepGrams: 1000, rest: Duration(seconds: 90));
+      expect(migrated.exercises().toSet(), {squatV6, curl});
+      expect(migrated.loadDay(d1), Workout(day: d1, note: 'legs', entries: [Superset([Slot(squatV6, [const SetEntry(grams: 100000, reps: 5, status: Done())]), Slot(curl, [const SetEntry(grams: 14000, reps: 10)])])]));
+      expect(migrated.loadPlates(), Plates({1250: 4, 2500: null}));
+
+      List<String> schema(String file) {
+        final db = sqlite3.open(file, mode: OpenMode.readOnly);
+        try {
+          return [for (final row in db.select('SELECT type, name, sql FROM sqlite_master ORDER BY rowid')) '$row', 'user_version ${db.userVersion}'];
+        } finally {
+          db.close();
+        }
+      }
+
+      expect(schema(v6), schema(path));
+      final raw = sqlite3.open(v6, mode: OpenMode.readOnly);
+      addTearDown(raw.close);
+      expect([for (final row in raw.select('SELECT * FROM exercise ORDER BY id')) row.values], [
+        [3, 'Squat', 'weightReps', 'Legs', 2500, 120, 'fitnotes:7', 'barbell', 20000, null, ''],
+        [7, 'Hammer Curl', 'weightReps', 'Arms', 1000, 90, 'fitnotes:12', 'dumbbellPair', null, 2500, ''],
+      ]);
+      final copy = sqlite3.open('$v6.v6.bak', mode: OpenMode.readOnly);
+      addTearDown(copy.close);
+      expect(copy.userVersion, 6);
+      expect([for (final row in copy.select('SELECT id FROM exercise ORDER BY id')) row['id']], [3, 7]);
     });
 
     test('a plate is stored only with a size above 0, once, and a count above 0 or none', () {
