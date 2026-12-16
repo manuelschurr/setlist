@@ -351,7 +351,7 @@ void main() {
     expect(store.loadDay(today).slots.single.exercise.equipment, const Barbell(15000));
   });
 
-  testWidgets('renaming an exercise keeps its note', (tester) async {
+  testWidgets('renaming an exercise keeps its note on its card and in the store', (tester) async {
     store.updateExercise(squat.withNote('Seat 4, narrow grip'));
     store.saveDay(Workout(day: today, entries: [Slot(squat, sets(1, 60, 5))]));
     await openToday(tester);
@@ -359,9 +359,76 @@ void main() {
     await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Back squat');
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
-    expect(card('Back squat'), findsOneWidget);
+    expect(find.descendant(of: card('Back squat'), matching: find.text('Seat 4, narrow grip')), findsOneWidget);
     expect(store.exercises().singleWhere((e) => e.id == squat.id).note, 'Seat 4, narrow grip');
     expect(store.loadDay(today).slots.single.exercise.note, 'Seat 4, narrow grip');
+  });
+
+  testWidgets('a note added from the card menu shows on one line under the name, a tap on it shows it whole without folding the card, and Edit there changes it', (tester) async {
+    store.saveDay(Workout(day: today, entries: [Slot(squat, sets(2, 100, 5))]));
+    await openToday(tester);
+    String stored() => store.exercises().singleWhere((e) => e.id == squat.id).note;
+    Future<void> menu(String item) async {
+      await tester.tap(find.byTooltip('More for Squat'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(item));
+      await tester.pumpAndSettle();
+    }
+
+    await menu('Add note');
+    expect(find.text('Exercise note'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Seat 4, narrow grip\nPause at the bottom');
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(stored(), 'Seat 4, narrow grip\nPause at the bottom');
+    final preview = find.descendant(of: card('Squat'), matching: find.text('Seat 4, narrow grip Pause at the bottom'));
+    expect(preview, findsOneWidget);
+    expect(tester.widget<Text>(preview).maxLines, 1);
+
+    await tester.tap(preview);
+    await tester.pumpAndSettle();
+    final dialog = find.byType(AlertDialog);
+    expect(find.descendant(of: dialog, matching: find.text('Squat')), findsOneWidget);
+    expect(find.descendant(of: dialog, matching: find.text('Seat 4, narrow grip\nPause at the bottom')), findsOneWidget);
+    expect(find.byType(TextField), findsNothing, reason: 'reading the note raises no keyboard');
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    expect(dialog, findsNothing);
+    expect(find.text('100 kg × 5'), findsNWidgets(2), reason: 'the tap on the note did not fold the card');
+
+    await tester.tap(preview);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'Seat 4, narrow grip\nPause at the bottom');
+    await tester.enterText(find.byType(TextField), 'Seat 5');
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: card('Squat'), matching: find.text('Seat 5')), findsOneWidget);
+    expect(stored(), 'Seat 5');
+
+    await menu('Edit note');
+    await tester.enterText(find.byType(TextField), '');
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(find.text('Seat 5'), findsNothing);
+    expect(stored(), '');
+    await tester.tap(find.byTooltip('More for Squat'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add note'), findsOneWidget);
+  });
+
+  testWidgets('a folded card shows only its summary, and its note comes back when it opens', (tester) async {
+    store.updateExercise(squat.withNote('Seat 4'));
+    store.saveDay(Workout(day: today, entries: [Slot(squat, sets(1, 100, 5, done: true)), Slot(bench, sets(1, 80, 8))]));
+    await openToday(tester);
+    expect(find.text('1 set · top 100 × 5'), findsOneWidget);
+    expect(find.text('Seat 4'), findsNothing);
+
+    await tester.tap(find.text('Squat'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 set · top 100 × 5'), findsNothing);
+    expect(find.descendant(of: card('Squat'), matching: find.text('Seat 4')), findsOneWidget);
   });
 
   testWidgets('a bar weight of 0 or not a number keeps the dialog open with the error', (tester) async {
