@@ -351,6 +351,19 @@ void main() {
     expect(store.loadDay(today).slots.single.exercise.equipment, const Barbell(15000));
   });
 
+  testWidgets('renaming an exercise keeps its note', (tester) async {
+    store.updateExercise(squat.withNote('Seat 4, narrow grip'));
+    store.saveDay(Workout(day: today, entries: [Slot(squat, sets(1, 60, 5))]));
+    await openToday(tester);
+    await openEdit(tester, 'Squat');
+    await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Back squat');
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(card('Back squat'), findsOneWidget);
+    expect(store.exercises().singleWhere((e) => e.id == squat.id).note, 'Seat 4, narrow grip');
+    expect(store.loadDay(today).slots.single.exercise.note, 'Seat 4, narrow grip');
+  });
+
   testWidgets('a bar weight of 0 or not a number keeps the dialog open with the error', (tester) async {
     store.saveDay(Workout(day: today, entries: [Slot(squat, sets(1, 60, 5))]));
     await openToday(tester);
